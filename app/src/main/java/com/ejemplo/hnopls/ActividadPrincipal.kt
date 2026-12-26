@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -36,6 +37,7 @@ import com.ejemplo.hnopls.model.AccentPalettes
 import com.ejemplo.hnopls.model.ActionItem
 import com.ejemplo.hnopls.model.AppLanguage
 import com.ejemplo.hnopls.model.AppSettings
+import com.ejemplo.hnopls.model.GeminiModels
 import com.ejemplo.hnopls.model.RecordingNote
 import com.ejemplo.hnopls.model.SummaryStyle
 import com.ejemplo.hnopls.model.ThemeMode
@@ -68,14 +70,19 @@ class ActividadPrincipal : Activity() {
     private var searchQuery = ""
     private var isProcessingAi = false
     private var processingStatusText = ""
+    private var availableGeminiModels: List<String> = GeminiModels.DEFAULT_LIST
+
+    private var topInsetPx: Int = 0
+    private var bottomInsetPx: Int = 0
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
 
-    private lateinit var rootContainer: LinearLayout
+    private lateinit var rootFrame: FrameLayout
+    private lateinit var mainColumn: LinearLayout
     private lateinit var heroContainer: LinearLayout
     private lateinit var contentContainer: FrameLayout
-    private lateinit var bottomNavContainer: LinearLayout
+    private lateinit var floatingNavHost: FrameLayout
 
     private var waveformView: WaveformView? = null
     private var timerTextView: TextView? = null
@@ -101,6 +108,8 @@ class ActividadPrincipal : Activity() {
         settings = settingsStore.load()
         theme = ThemeTokens.resolve(this, settings)
         str = AppStrings.resolve(settings.appLanguage)
+        topInsetPx = ThemeTokens.fallbackStatusBarHeight(this)
+        bottomInsetPx = ThemeTokens.fallbackNavBarHeight(this)
 
         buildShell()
         renderAll(animateContent = false)
@@ -136,9 +145,29 @@ class ActividadPrincipal : Activity() {
     }
 
     private fun buildShell() {
-        rootContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        rootFrame = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
             layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setOnApplyWindowInsetsListener { _, insets ->
+                val (top, bottom) = ThemeTokens.extractSafeInsets(insets)
+                if (top != topInsetPx || bottom != bottomInsetPx) {
+                    topInsetPx = top
+                    bottomInsetPx = bottom
+                    renderHeroHeader()
+                    renderCurrentTab(animate = false)
+                    renderFloatingNav()
+                }
+                insets
+            }
+        }
+
+        mainColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
@@ -160,34 +189,38 @@ class ActividadPrincipal : Activity() {
             )
         }
 
-        bottomNavContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
+        floatingNavHost = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             )
         }
 
-        rootContainer.addView(heroContainer)
-        rootContainer.addView(contentContainer)
-        rootContainer.addView(bottomNavContainer)
-        setContentView(rootContainer)
+        mainColumn.addView(heroContainer)
+        mainColumn.addView(contentContainer)
+        rootFrame.addView(mainColumn)
+        rootFrame.addView(floatingNavHost)
+        setContentView(rootFrame)
+        rootFrame.requestApplyInsets()
     }
 
     private fun renderAll(animateContent: Boolean) {
         theme = ThemeTokens.resolve(this, settings)
         str = AppStrings.resolve(settings.appLanguage)
         theme.applySystemBars(this)
-        rootContainer.setBackgroundColor(theme.bgCanvas)
+        rootFrame.setBackgroundColor(theme.bgCanvas)
         renderHeroHeader()
         renderCurrentTab(animateContent)
-        renderBottomNav()
+        renderFloatingNav()
     }
 
     private fun renderHeroHeader() {
         heroContainer.removeAllViews()
         heroContainer.background = theme.heroDrawable(this, 28f)
-        heroContainer.setPadding(dp(20f), dp(14f), dp(20f), dp(20f))
+        heroContainer.setPadding(dp(20f), topInsetPx + dp(14f), dp(20f), dp(20f))
         theme.applyCardElevation(heroContainer, 4f)
 
         val notes = repository.getAll()
@@ -301,6 +334,8 @@ class ActividadPrincipal : Activity() {
         }
     }
 
+    private fun floatingBottomClearance(): Int = bottomInsetPx + dp(104f)
+
     // -------------------------------------------------------------------------
     // TAB 1: RECORD STUDIO
     // -------------------------------------------------------------------------
@@ -312,7 +347,12 @@ class ActividadPrincipal : Activity() {
         }
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16f), dp(16f), dp(16f), dp(24f))
+            setPadding(0, dp(16f), 0, floatingBottomClearance())
+        }
+
+        val paddedTop = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16f), 0, dp(16f), 0)
         }
 
         val hasGroq = settings.groqApiKey.isNotBlank()
@@ -358,8 +398,8 @@ class ActividadPrincipal : Activity() {
             })
             setupCard.addView(row)
             setupCard.setOnClickListener { switchTab(Tab.SETTINGS) }
-            body.addView(setupCard)
-            body.addView(UiKit.vSpace(this, 14f))
+            paddedTop.addView(setupCard)
+            paddedTop.addView(UiKit.vSpace(this, 14f))
         } else {
             val engineStrip = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -380,8 +420,8 @@ class ActividadPrincipal : Activity() {
             engineStrip.addView(
                 UiKit.createBadge(this, theme, sumLabel, theme.amberSoft, theme.amber, R.drawable.ic_sparkle)
             )
-            body.addView(engineStrip)
-            body.addView(UiKit.vSpace(this, 12f))
+            paddedTop.addView(engineStrip)
+            paddedTop.addView(UiKit.vSpace(this, 12f))
         }
 
         if (isProcessingAi) {
@@ -401,8 +441,8 @@ class ActividadPrincipal : Activity() {
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             })
             procCard.addView(procRow)
-            body.addView(procCard)
-            body.addView(UiKit.vSpace(this, 14f))
+            paddedTop.addView(procCard)
+            paddedTop.addView(UiKit.vSpace(this, 14f))
         }
 
         // Studio Recording Card
@@ -457,37 +497,48 @@ class ActividadPrincipal : Activity() {
         studioCard.addView(controlsHost)
         refreshRecorderUiState()
 
-        body.addView(studioCard)
-        body.addView(UiKit.vSpace(this, 18f))
-
-        // Summary Style Quick Pills
-        body.addView(UiKit.createSectionHeader(this, theme, str.summaryStyleHeader))
+        paddedTop.addView(studioCard)
+        paddedTop.addView(UiKit.vSpace(this, 18f))
+        paddedTop.addView(UiKit.createSectionHeader(this, theme, str.summaryStyleHeader))
+        body.addView(paddedTop)
         body.addView(UiKit.vSpace(this, 10f))
 
+        // Full-bleed edge-to-edge HorizontalScrollView with comfortable side padding
         val styleScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
+            clipToPadding = false
+            setPadding(dp(16f), 0, dp(16f), 0)
         }
         val styleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         SummaryStyle.values().forEachIndexed { idx, st ->
             if (idx > 0) styleRow.addView(UiKit.hSpace(this, 8f))
-            styleRow.addView(UiKit.createPill(this, theme, str.summaryStyleLabel(st), settings.summaryStyle == st) {
-                settings = settings.copy(summaryStyle = st)
-                settingsStore.save(settings)
-                renderCurrentTab(animate = false)
-            })
+            styleRow.addView(
+                UiKit.createPill(this, theme, str.summaryStyleLabel(st), settings.summaryStyle == st) {
+                    settings = settings.copy(summaryStyle = st)
+                    settingsStore.save(settings)
+                    renderCurrentTab(animate = false)
+                }.apply {
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                    setPadding(dp(12f), dp(7f), dp(12f), dp(7f))
+                }
+            )
         }
         styleScroll.addView(styleRow)
         body.addView(styleScroll)
         body.addView(UiKit.vSpace(this, 20f))
 
+        val paddedBottom = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16f), 0, dp(16f), 0)
+        }
         val latest = repository.getAll().firstOrNull()
         if (latest != null) {
-            body.addView(UiKit.createSectionHeader(this, theme, str.latestRecordingHeader, str.seeAllHistory) {
+            paddedBottom.addView(UiKit.createSectionHeader(this, theme, str.latestRecordingHeader, str.seeAllHistory) {
                 switchTab(Tab.HISTORY)
             })
-            body.addView(UiKit.vSpace(this, 10f))
-            body.addView(buildNoteCard(latest))
+            paddedBottom.addView(UiKit.vSpace(this, 10f))
+            paddedBottom.addView(buildNoteCard(latest))
         } else {
             val hintCard = UiKit.createCard(this, theme, paddingH = 18f, paddingV = 16f)
             hintCard.addView(TextView(this).apply {
@@ -503,8 +554,9 @@ class ActividadPrincipal : Activity() {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
                 setLineSpacing(dp(4f).toFloat(), 1f)
             })
-            body.addView(hintCard)
+            paddedBottom.addView(hintCard)
         }
+        body.addView(paddedBottom)
 
         scroll.addView(body)
 
@@ -538,7 +590,7 @@ class ActividadPrincipal : Activity() {
                 }
                 val recordBtn = UiKit.createCircleIconButton(
                     context = this,
-                    iconRes = R.drawable.ic_mic,
+                    iconRes = R.drawable.ic_mic_filled,
                     iconTint = theme.white,
                     bgDrawable = theme.gradientCircleDrawable(),
                     sizeDp = 74f,
@@ -623,7 +675,7 @@ class ActividadPrincipal : Activity() {
                 pulseRingView = pulse
                 val centerBtn = UiKit.createCircleIconButton(
                     context = this,
-                    iconRes = if (isPaused) R.drawable.ic_mic else R.drawable.ic_pause,
+                    iconRes = if (isPaused) R.drawable.ic_mic_filled else R.drawable.ic_pause,
                     iconTint = theme.white,
                     bgDrawable = theme.circleDrawable(if (isPaused) theme.amber else theme.error),
                     sizeDp = 70f,
@@ -852,7 +904,7 @@ class ActividadPrincipal : Activity() {
     private fun buildHistoryTab(): View {
         val wrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16f), dp(14f), dp(16f), 0)
+            setPadding(0, dp(14f), 0, 0)
         }
 
         val searchBox = LinearLayout(this).apply {
@@ -861,6 +913,13 @@ class ActividadPrincipal : Activity() {
             background = theme.surfaceBoxDrawable(this@ActividadPrincipal, 14f)
             setPadding(dp(14f), dp(4f), dp(10f), dp(4f))
             minimumHeight = dp(46f)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = dp(16f)
+                marginEnd = dp(16f)
+            }
         }
         searchBox.addView(ImageView(this).apply {
             setImageDrawable(ThemeTokens.tintedIcon(this@ActividadPrincipal, R.drawable.ic_search, theme.textSecondary))
@@ -869,7 +928,7 @@ class ActividadPrincipal : Activity() {
 
         val listContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(6f), 0, dp(24f))
+            setPadding(dp(16f), dp(6f), dp(16f), floatingBottomClearance())
         }
 
         val searchInput = android.widget.EditText(this).apply {
@@ -906,14 +965,21 @@ class ActividadPrincipal : Activity() {
         val catScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
+            clipToPadding = false
+            setPadding(dp(16f), 0, dp(16f), 0)
         }
         val catRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         AppStrings.FILTER_CATEGORY_IDS.forEachIndexed { idx, catId ->
             if (idx > 0) catRow.addView(UiKit.hSpace(this, 8f))
-            catRow.addView(UiKit.createPill(this, theme, str.categoryDisplay(catId), selectedCategory == catId) {
-                selectedCategory = catId
-                renderCurrentTab(animate = false)
-            })
+            catRow.addView(
+                UiKit.createPill(this, theme, str.categoryDisplay(catId), selectedCategory == catId) {
+                    selectedCategory = catId
+                    renderCurrentTab(animate = false)
+                }.apply {
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                    setPadding(dp(13f), dp(7f), dp(13f), dp(7f))
+                }
+            )
         }
         catScroll.addView(catRow)
         wrapper.addView(catScroll)
@@ -1176,7 +1242,7 @@ class ActividadPrincipal : Activity() {
     }
 
     // -------------------------------------------------------------------------
-    // TAB 3: SETTINGS (Language, Theme, Accent Colors, Groq & Gemini APIs)
+    // TAB 3: SETTINGS (Language, Theme, 2-Col Accents, Groq & Latest Gemini)
     // -------------------------------------------------------------------------
 
     private fun buildSettingsTab(): View {
@@ -1186,7 +1252,7 @@ class ActividadPrincipal : Activity() {
         }
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16f), dp(16f), dp(16f), dp(28f))
+            setPadding(dp(16f), dp(16f), dp(16f), floatingBottomClearance())
         }
 
         // 1. Appearance & App Language Card
@@ -1205,31 +1271,18 @@ class ActividadPrincipal : Activity() {
         val appLangRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         AppLanguage.values().forEachIndexed { idx, lang ->
             if (idx > 0) appLangRow.addView(UiKit.hSpace(this, 8f))
-            val active = settings.appLanguage == lang
-            val tile = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                background = theme.pillDrawable(this@ActividadPrincipal, active, 13f)
-                setPadding(dp(8f), dp(11f), dp(8f), dp(11f))
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                setOnClickListener {
+            appLangRow.addView(
+                buildSingleLineSegmentTile(str.appLanguageLabel(lang), settings.appLanguage == lang) {
                     settings = settings.copy(appLanguage = lang)
                     settingsStore.save(settings)
                     renderAll(animateContent = false)
                 }
-            }
-            tile.addView(TextView(this).apply {
-                text = str.appLanguageLabel(lang)
-                setTextColor(if (active) theme.white else theme.textPrimary)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                typeface = Typeface.create("sans-serif-medium", if (active) Typeface.BOLD else Typeface.NORMAL)
-            })
-            appLangRow.addView(tile)
+            )
         }
         lookCard.addView(appLangRow)
         lookCard.addView(UiKit.vSpace(this, 16f))
 
-        // Theme selector: Light | Dark | System
+        // Theme selector: Light | Dark | System (guaranteed single-line, no ugly wrap!)
         lookCard.addView(TextView(this).apply {
             text = str.labelTheme
             setTextColor(theme.textSecondary)
@@ -1240,31 +1293,18 @@ class ActividadPrincipal : Activity() {
         val themeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         ThemeMode.values().forEachIndexed { idx, mode ->
             if (idx > 0) themeRow.addView(UiKit.hSpace(this, 8f))
-            val active = settings.themeMode == mode
-            val tile = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                background = theme.pillDrawable(this@ActividadPrincipal, active, 13f)
-                setPadding(dp(8f), dp(11f), dp(8f), dp(11f))
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                setOnClickListener {
+            themeRow.addView(
+                buildSingleLineSegmentTile(str.themeModeLabel(mode), settings.themeMode == mode) {
                     settings = settings.copy(themeMode = mode)
                     settingsStore.save(settings)
                     renderAll(animateContent = false)
                 }
-            }
-            tile.addView(TextView(this).apply {
-                text = str.themeModeLabel(mode)
-                setTextColor(if (active) theme.white else theme.textPrimary)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                typeface = Typeface.create("sans-serif-medium", if (active) Typeface.BOLD else Typeface.NORMAL)
-            })
-            themeRow.addView(tile)
+            )
         }
         lookCard.addView(themeRow)
         lookCard.addView(UiKit.vSpace(this, 16f))
 
-        // Accent color swatches
+        // Accent color swatches: spacious 2-column x 3-row grid (zero truncation!)
         lookCard.addView(TextView(this).apply {
             text = str.labelAccent
             setTextColor(theme.textSecondary)
@@ -1273,11 +1313,11 @@ class ActividadPrincipal : Activity() {
         lookCard.addView(UiKit.vSpace(this, 10f))
 
         val palettes = AccentPalettes.ALL
-        for (rowIdx in 0..1) {
+        for (rowIdx in 0..2) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            for (colIdx in 0..2) {
-                val p = palettes[rowIdx * 3 + colIdx]
-                if (colIdx > 0) row.addView(UiKit.hSpace(this, 8f))
+            for (colIdx in 0..1) {
+                val p = palettes[rowIdx * 2 + colIdx]
+                if (colIdx > 0) row.addView(UiKit.hSpace(this, 10f))
                 val selected = settings.accentId == p.id
                 val swatchTile = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -1291,7 +1331,7 @@ class ActividadPrincipal : Activity() {
                     } else {
                         theme.surfaceBoxDrawable(this@ActividadPrincipal, 13f)
                     }
-                    setPadding(dp(10f), dp(9f), dp(10f), dp(9f))
+                    setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                     setOnClickListener {
                         settings = settings.copy(accentId = p.id)
@@ -1301,11 +1341,11 @@ class ActividadPrincipal : Activity() {
                 }
                 val dot = FrameLayout(this).apply {
                     background = theme.gradientCircleDrawable(p.startColor, p.endColor)
-                    layoutParams = LinearLayout.LayoutParams(dp(22f), dp(22f)).apply { marginEnd = dp(7f) }
+                    layoutParams = LinearLayout.LayoutParams(dp(24f), dp(24f)).apply { marginEnd = dp(10f) }
                     if (selected) {
                         addView(ImageView(this@ActividadPrincipal).apply {
                             setImageDrawable(ThemeTokens.tintedIcon(this@ActividadPrincipal, R.drawable.ic_check, Color.WHITE))
-                            layoutParams = FrameLayout.LayoutParams(dp(13f), dp(13f), Gravity.CENTER)
+                            layoutParams = FrameLayout.LayoutParams(dp(14f), dp(14f), Gravity.CENTER)
                         })
                     }
                 }
@@ -1313,15 +1353,15 @@ class ActividadPrincipal : Activity() {
                 swatchTile.addView(TextView(this).apply {
                     text = str.accentName(p.id)
                     setTextColor(theme.textPrimary)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
                     typeface = Typeface.create("sans-serif-medium", if (selected) Typeface.BOLD else Typeface.NORMAL)
-                    maxLines = 1
+                    setSingleLine(true)
                     ellipsize = TextUtils.TruncateAt.END
                 })
                 row.addView(swatchTile)
             }
             lookCard.addView(row)
-            if (rowIdx == 0) lookCard.addView(UiKit.vSpace(this, 8f))
+            if (rowIdx < 2) lookCard.addView(UiKit.vSpace(this, 8f))
         }
         body.addView(lookCard)
         body.addView(UiKit.vSpace(this, 14f))
@@ -1376,7 +1416,7 @@ class ActividadPrincipal : Activity() {
         body.addView(groqCard)
         body.addView(UiKit.vSpace(this, 14f))
 
-        // 3. Google Gemini API Card
+        // 3. Google Gemini API Card (Latest models + Live Fetch + Custom ID)
         val geminiCard = UiKit.createCard(this, theme, paddingH = 16f, paddingV = 16f)
         geminiCard.addView(UiKit.createSectionHeader(this, theme, "Google Gemini API"))
         geminiCard.addView(UiKit.vSpace(this, 4f))
@@ -1400,17 +1440,78 @@ class ActividadPrincipal : Activity() {
         geminiCard.addView(geminiInput.root)
         geminiCard.addView(UiKit.vSpace(this, 12f))
 
-        geminiCard.addView(TextView(this).apply {
+        val modelHeaderRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        modelHeaderRow.addView(TextView(this).apply {
             text = str.labelGeminiModel
             setTextColor(theme.textSecondary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
+
+        val customModelInput = UiKit.createInputField(
+            context = this,
+            theme = theme,
+            hintText = str.customModelHint,
+            leadingIconRes = R.drawable.ic_edit,
+            initialValue = settings.geminiModel,
+            isSecret = false
+        )
+
+        modelHeaderRow.addView(TextView(this).apply {
+            text = str.fetchModelsBtn
+            setTextColor(theme.accentPrimary)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setPadding(dp(8f), dp(4f), 0, dp(4f))
+            setOnClickListener {
+                val key = geminiInput.editText.text.toString().trim()
+                val snapStrings = str
+                geminiInput.helperText.visibility = View.VISIBLE
+                geminiInput.helperText.setTextColor(theme.textSecondary)
+                geminiInput.helperText.text = snapStrings.fetchingModels
+                geminiInput.box.background = theme.surfaceBoxDrawable(this@ActividadPrincipal, 12f, isError = false)
+                executor.execute {
+                    try {
+                        val fetched = AiClient.fetchGeminiModels(key, snapStrings)
+                        mainHandler.post {
+                            if (fetched.isNotEmpty()) {
+                                availableGeminiModels = (GeminiModels.DEFAULT_LIST + fetched).distinct()
+                                settings = settings.copy(
+                                    groqApiKey = groqInput.editText.text.toString().trim(),
+                                    geminiApiKey = key,
+                                    geminiModel = customModelInput.editText.text.toString().trim().ifBlank { fetched.first() }
+                                )
+                                settingsStore.save(settings)
+                                Toast.makeText(this@ActividadPrincipal, snapStrings.fetchedModelsOk(fetched.size), Toast.LENGTH_SHORT).show()
+                                renderCurrentTab(animate = false)
+                            } else {
+                                geminiInput.helperText.setTextColor(theme.textSecondary)
+                                geminiInput.helperText.text = snapStrings.fetchedModelsOk(0)
+                            }
+                        }
+                    } catch (e: Exception) {
+                        mainHandler.post {
+                            geminiInput.box.background = theme.surfaceBoxDrawable(this@ActividadPrincipal, 12f, isError = true)
+                            geminiInput.helperText.setTextColor(theme.error)
+                            geminiInput.helperText.text = e.message ?: "Error"
+                        }
+                    }
+                }
+            }
+        })
+        geminiCard.addView(modelHeaderRow)
         geminiCard.addView(UiKit.vSpace(this, 8f))
 
-        val models = listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-pro")
-        val modelScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val displayModels = (availableGeminiModels + settings.geminiModel).filter { it.isNotBlank() }.distinct()
+        val modelScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
         val modelRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        models.forEachIndexed { idx, m ->
+        displayModels.forEachIndexed { idx, m ->
             if (idx > 0) modelRow.addView(UiKit.hSpace(this, 8f))
             modelRow.addView(UiKit.createPill(this, theme, m, settings.geminiModel == m) {
                 settings = settings.copy(
@@ -1425,9 +1526,12 @@ class ActividadPrincipal : Activity() {
         modelScroll.addView(modelRow)
         geminiCard.addView(modelScroll)
         geminiCard.addView(UiKit.vSpace(this, 10f))
+        geminiCard.addView(customModelInput.root)
+        geminiCard.addView(UiKit.vSpace(this, 10f))
 
         geminiCard.addView(UiKit.createSecondaryButton(this, theme, str.testGeminiBtn, R.drawable.ic_check, theme.accentPrimary, 42f) {
             val key = geminiInput.editText.text.toString().trim()
+            val modelId = customModelInput.editText.text.toString().trim().ifBlank { settings.geminiModel }
             val snapStrings = str
             geminiInput.helperText.visibility = View.VISIBLE
             geminiInput.helperText.setTextColor(theme.textSecondary)
@@ -1435,7 +1539,7 @@ class ActividadPrincipal : Activity() {
             geminiInput.box.background = theme.surfaceBoxDrawable(this, 12f, isError = false)
             executor.execute {
                 try {
-                    val okMsg = AiClient.testGeminiKey(key, settings.geminiModel, snapStrings)
+                    val okMsg = AiClient.testGeminiKey(key, modelId, snapStrings)
                     mainHandler.post {
                         geminiInput.helperText.setTextColor(theme.accentPrimary)
                         geminiInput.helperText.text = "✓ $okMsg"
@@ -1467,19 +1571,18 @@ class ActividadPrincipal : Activity() {
         val engRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         TranscriptionEngine.values().forEachIndexed { idx, eng ->
             if (idx > 0) engRow.addView(UiKit.hSpace(this, 8f))
-            val pill = UiKit.createPill(this, theme, str.engineLabel(eng), settings.transcriptionEngine == eng) {
-                settings = settings.copy(
-                    groqApiKey = groqInput.editText.text.toString().trim(),
-                    geminiApiKey = geminiInput.editText.text.toString().trim(),
-                    transcriptionEngine = eng
-                )
-                settingsStore.save(settings)
-                renderCurrentTab(animate = false)
-            }.apply {
-                gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            engRow.addView(pill)
+            engRow.addView(
+                buildSingleLineSegmentTile(str.engineLabel(eng), settings.transcriptionEngine == eng) {
+                    settings = settings.copy(
+                        groqApiKey = groqInput.editText.text.toString().trim(),
+                        geminiApiKey = geminiInput.editText.text.toString().trim(),
+                        geminiModel = customModelInput.editText.text.toString().trim().ifBlank { settings.geminiModel },
+                        transcriptionEngine = eng
+                    )
+                    settingsStore.save(settings)
+                    renderCurrentTab(animate = false)
+                }
+            )
         }
         aiCard.addView(engRow)
         aiCard.addView(UiKit.vSpace(this, 14f))
@@ -1495,18 +1598,18 @@ class ActividadPrincipal : Activity() {
         val langRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         langs.forEachIndexed { idx, (code, label) ->
             if (idx > 0) langRow.addView(UiKit.hSpace(this, 8f))
-            langRow.addView(UiKit.createPill(this, theme, label, settings.languageCode == code) {
-                settings = settings.copy(
-                    groqApiKey = groqInput.editText.text.toString().trim(),
-                    geminiApiKey = geminiInput.editText.text.toString().trim(),
-                    languageCode = code
-                )
-                settingsStore.save(settings)
-                renderCurrentTab(animate = false)
-            }.apply {
-                gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            })
+            langRow.addView(
+                buildSingleLineSegmentTile(label, settings.languageCode == code) {
+                    settings = settings.copy(
+                        groqApiKey = groqInput.editText.text.toString().trim(),
+                        geminiApiKey = geminiInput.editText.text.toString().trim(),
+                        geminiModel = customModelInput.editText.text.toString().trim().ifBlank { settings.geminiModel },
+                        languageCode = code
+                    )
+                    settingsStore.save(settings)
+                    renderCurrentTab(animate = false)
+                }
+            )
         }
         aiCard.addView(langRow)
         aiCard.addView(UiKit.vSpace(this, 16f))
@@ -1544,9 +1647,11 @@ class ActividadPrincipal : Activity() {
         body.addView(UiKit.vSpace(this, 18f))
 
         body.addView(UiKit.createPrimaryButton(this, theme, str.saveSettingsBtn, R.drawable.ic_check) {
+            val enteredModel = customModelInput.editText.text.toString().trim().ifBlank { GeminiModels.DEFAULT }
             settings = settings.copy(
                 groqApiKey = groqInput.editText.text.toString().trim(),
-                geminiApiKey = geminiInput.editText.text.toString().trim()
+                geminiApiKey = geminiInput.editText.text.toString().trim(),
+                geminiModel = enteredModel
             )
             settingsStore.save(settings)
             Toast.makeText(this, str.toastSavedSettings, Toast.LENGTH_SHORT).show()
@@ -1565,69 +1670,135 @@ class ActividadPrincipal : Activity() {
         return scroll
     }
 
-    // -------------------------------------------------------------------------
-    // BOTTOM NAVIGATION BAR
-    // -------------------------------------------------------------------------
-
-    private fun renderBottomNav() {
-        bottomNavContainer.removeAllViews()
-        bottomNavContainer.setBackgroundColor(theme.navBarBg)
-        theme.applyCardElevation(bottomNavContainer, 8f)
-
-        bottomNavContainer.addView(View(this).apply {
-            setBackgroundColor(theme.border)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1f))
-        })
-
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+    private fun buildSingleLineSegmentTile(label: String, active: Boolean, onClick: () -> Unit): TextView {
+        return TextView(this).apply {
+            text = label
             gravity = Gravity.CENTER
-            setPadding(dp(10f), dp(8f), dp(10f), dp(10f))
+            setTextColor(if (active) theme.white else theme.textPrimary)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            typeface = Typeface.create("sans-serif-medium", if (active) Typeface.BOLD else Typeface.NORMAL)
+            background = theme.pillDrawable(this@ActividadPrincipal, active, 13f)
+            setPadding(dp(6f), dp(11f), dp(6f), dp(11f))
+            setSingleLine(true)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, TypedValue.COMPLEX_UNIT_SP)
+            }
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // FLOATING GLASS PILL NAVBAR (Icon-only, 3 items: History | Mic CTA | Settings)
+    // -------------------------------------------------------------------------
+
+    private fun renderFloatingNav() {
+        floatingNavHost.removeAllViews()
+        val hostLp = (floatingNavHost.layoutParams as FrameLayout.LayoutParams).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            bottomMargin = bottomInsetPx + dp(14f)
+            marginStart = dp(20f)
+            marginEnd = dp(20f)
+        }
+        floatingNavHost.layoutParams = hostLp
+
+        val pill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = theme.floatingPillDrawable(this@ActividadPrincipal)
+            setPadding(dp(10f), dp(7f), dp(10f), dp(7f))
+            clipChildren = false
+            clipToPadding = false
+            theme.applyFloatingElevation(this, 12f)
         }
 
-        val items = listOf(
-            Triple(Tab.RECORD, str.tabRecord, R.drawable.ic_mic),
-            Triple(Tab.HISTORY, str.tabHistory, R.drawable.ic_history),
-            Triple(Tab.SETTINGS, str.tabSettings, R.drawable.ic_settings)
+        // Left: History (outline inactive / filled + white plate when active)
+        pill.addView(
+            buildFloatingSideItem(
+                active = currentTab == Tab.HISTORY,
+                outlineIconRes = R.drawable.ic_history,
+                filledIconRes = R.drawable.ic_history_filled,
+                contentDesc = str.tabHistory
+            ) { switchTab(Tab.HISTORY) }
         )
 
-        items.forEach { (tab, label, iconRes) ->
-            val active = currentTab == tab
-            val item = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                isClickable = true
-                isFocusable = true
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                setOnClickListener { switchTab(tab) }
-            }
+        pill.addView(UiKit.hSpace(this, 18f))
 
-            val iconPill = FrameLayout(this).apply {
-                if (active) {
-                    background = theme.badgeDrawable(this@ActividadPrincipal, theme.accentSoft, 14f)
+        // Center: Prominent Accent Circle with white Microphone icon
+        val micAccentBtn = FrameLayout(this).apply {
+            background = theme.gradientCircleDrawable()
+            isClickable = true
+            isFocusable = true
+            contentDescription = str.tabRecord
+            layoutParams = LinearLayout.LayoutParams(dp(54f), dp(54f))
+            theme.applyCardElevation(this, 6f)
+            addView(ImageView(this@ActividadPrincipal).apply {
+                setImageDrawable(
+                    ThemeTokens.tintedIcon(
+                        this@ActividadPrincipal,
+                        R.drawable.ic_mic_filled,
+                        theme.white
+                    )
+                )
+                layoutParams = FrameLayout.LayoutParams(dp(24f), dp(24f), Gravity.CENTER)
+            })
+            setOnClickListener {
+                if (currentTab != Tab.RECORD) {
+                    switchTab(Tab.RECORD)
+                } else if (recorder.state == VoiceRecorder.State.IDLE) {
+                    onRecordButtonTapped()
                 }
-                layoutParams = LinearLayout.LayoutParams(dp(54f), dp(30f))
-                addView(ImageView(this@ActividadPrincipal).apply {
-                    val tint = if (active) theme.accentPrimary else theme.textSecondary
-                    setImageDrawable(ThemeTokens.tintedIcon(this@ActividadPrincipal, iconRes, tint))
-                    layoutParams = FrameLayout.LayoutParams(dp(20f), dp(20f), Gravity.CENTER)
-                })
             }
-
-            val lbl = TextView(this).apply {
-                text = label
-                setTextColor(if (active) theme.accentPrimary else theme.textSecondary)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-                typeface = Typeface.create("sans-serif-medium", if (active) Typeface.BOLD else Typeface.NORMAL)
-                setPadding(0, dp(3f), 0, 0)
-            }
-
-            item.addView(iconPill)
-            item.addView(lbl)
-            row.addView(item)
         }
+        pill.addView(micAccentBtn)
 
-        bottomNavContainer.addView(row)
+        pill.addView(UiKit.hSpace(this, 18f))
+
+        // Right: Settings (outline inactive / filled + white plate when active)
+        pill.addView(
+            buildFloatingSideItem(
+                active = currentTab == Tab.SETTINGS,
+                outlineIconRes = R.drawable.ic_settings,
+                filledIconRes = R.drawable.ic_settings_filled,
+                contentDesc = str.tabSettings
+            ) { switchTab(Tab.SETTINGS) }
+        )
+
+        floatingNavHost.addView(pill)
+    }
+
+    private fun buildFloatingSideItem(
+        active: Boolean,
+        outlineIconRes: Int,
+        filledIconRes: Int,
+        contentDesc: String,
+        onClick: () -> Unit
+    ): FrameLayout {
+        return FrameLayout(this).apply {
+            isClickable = true
+            isFocusable = true
+            contentDescription = contentDesc
+            layoutParams = LinearLayout.LayoutParams(dp(48f), dp(48f))
+            background = if (active) {
+                theme.circleDrawable(theme.floatingActivePlate, theme.rippleLight)
+            } else {
+                theme.circleDrawable(Color.TRANSPARENT, theme.rippleLight)
+            }
+            if (active) {
+                theme.applyCardElevation(this, 3f)
+            }
+            addView(ImageView(this@ActividadPrincipal).apply {
+                val res = if (active) filledIconRes else outlineIconRes
+                val tint = if (active) theme.floatingActiveIcon else theme.floatingInactiveIcon
+                setImageDrawable(ThemeTokens.tintedIcon(this@ActividadPrincipal, res, tint))
+                layoutParams = FrameLayout.LayoutParams(dp(22f), dp(22f), Gravity.CENTER)
+            })
+            setOnClickListener { onClick() }
+        }
     }
 
     private fun switchTab(tab: Tab) {

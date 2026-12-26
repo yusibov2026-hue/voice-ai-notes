@@ -11,6 +11,7 @@ import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.util.TypedValue
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowInsetsController
 import com.ejemplo.hnopls.model.AccentPalette
 import com.ejemplo.hnopls.model.AccentPalettes
@@ -34,6 +35,13 @@ class ThemeTokens(
     val textSecondary: Int = if (isDark) 0xFF9AA096.toInt() else 0xFF6E726B.toInt()
     val navBarBg: Int = if (isDark) 0xFF171A16.toInt() else 0xFFFFFFFF.toInt()
 
+    // Floating Glass Pill Navbar tokens
+    val floatingPillBg: Int = if (isDark) 0xE6222621.toInt() else 0xEBF2F4F1.toInt()
+    val floatingPillBorder: Int = if (isDark) 0x40FFFFFF else 0xCCFFFFFF.toInt()
+    val floatingActivePlate: Int = if (isDark) 0xFF333931.toInt() else 0xFFFFFFFF.toInt()
+    val floatingActiveIcon: Int = if (isDark) 0xFFFFFFFF.toInt() else 0xFF1A1C19.toInt()
+    val floatingInactiveIcon: Int = if (isDark) 0xFF9AA096.toInt() else 0xFF6E726B.toInt()
+
     val amber: Int = if (isDark) 0xFFF5A24B.toInt() else 0xFFF28C28.toInt()
     val amberSoft: Int = withAlpha(amber, if (isDark) 0x26 else 0x1A)
     val error: Int = if (isDark) 0xFFE56B67.toInt() else 0xFFD9534F.toInt()
@@ -50,6 +58,15 @@ class ThemeTokens(
             intArrayOf(accentStart, accentEnd)
         ).apply {
             cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
+        }
+    }
+
+    fun floatingPillDrawable(context: Context): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(floatingPillBg)
+            cornerRadius = dpF(context, 999f)
+            setStroke(dp(context, 1.2f), floatingPillBorder)
         }
     }
 
@@ -148,7 +165,16 @@ class ThemeTokens(
     fun applyCardElevation(view: View, elevationDp: Float = 3f) {
         view.elevation = dpF(view.context, elevationDp)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val shadowColor = if (isDark) 0x55000000 else 0x16000000
+            val shadowColor = if (isDark) 0x55000000 else 0x1A000000
+            view.outlineAmbientShadowColor = shadowColor
+            view.outlineSpotShadowColor = shadowColor
+        }
+    }
+
+    fun applyFloatingElevation(view: View, elevationDp: Float = 12f) {
+        view.elevation = dpF(view.context, elevationDp)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val shadowColor = if (isDark) 0x77000000 else 0x26000000
             view.outlineAmbientShadowColor = shadowColor
             view.outlineSpotShadowColor = shadowColor
         }
@@ -156,8 +182,14 @@ class ThemeTokens(
 
     fun applySystemBars(activity: Activity) {
         val window = activity.window
-        window.statusBarColor = accentStart
-        window.navigationBarColor = navBarBg
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.setDecorFitsSystemWindows(false)
+        }
+        @Suppress("DEPRECATION")
+        window.statusBarColor = Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = Color.TRANSPARENT
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val controller = window.insetsController
             controller?.setSystemBarsAppearance(
@@ -171,7 +203,10 @@ class ThemeTokens(
             )
         } else {
             @Suppress("DEPRECATION")
-            var flags = window.decorView.systemUiVisibility
+            var flags = window.decorView.systemUiVisibility or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
             @Suppress("DEPRECATION")
             flags = flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -197,6 +232,29 @@ class ThemeTokens(
                 ThemeMode.SYSTEM -> isSystemDark
             }
             return ThemeTokens(dark, AccentPalettes.byId(settings.accentId))
+        }
+
+        fun fallbackStatusBarHeight(context: Context): Int {
+            val resId = context.resources.getIdentifier("status_bar_height", "dimen", "android")
+            return if (resId > 0) context.resources.getDimensionPixelSize(resId) else dp(context, 28f)
+        }
+
+        fun fallbackNavBarHeight(context: Context): Int {
+            val resId = context.resources.getIdentifier("navigation_bar_height", "dimen", "android")
+            return if (resId > 0) context.resources.getDimensionPixelSize(resId) else dp(context, 16f)
+        }
+
+        fun extractSafeInsets(insets: WindowInsets): Pair<Int, Int> {
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val top = insets.getInsets(
+                    WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()
+                ).top
+                val bottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+                top to bottom
+            } else {
+                @Suppress("DEPRECATION")
+                insets.systemWindowInsetTop to insets.systemWindowInsetBottom
+            }
         }
 
         fun withAlpha(color: Int, alpha: Int): Int {

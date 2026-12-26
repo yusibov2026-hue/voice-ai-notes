@@ -13,7 +13,7 @@ Built purely with **Kotlin + Android Framework SDK** — zero WebView, zero heav
   - Interactive waveform audio player with tap/drag seeking and variable playback speed (`1x`, `1.25x`, `1.5x`, `2x`)
 - **AI Transcription & Structured Notes**
   - **Groq Whisper (`whisper-large-v3-turbo`)** for ultra-fast speech-to-text
-  - **Google Gemini (`gemini-2.5-flash`, `gemini-2.0-flash`, `gemini-2.5-pro`)** for structured summaries (executive summary, key takeaways, interactive action items checklist) or direct audio transcription
+  - **Google Gemini (`gemini-4-neon`, `gemini-helium`, `gemini-4-carbon`, `gemini-3.8-flash`, `gemini-3.1-flash-lite` + live API model fetch & custom model ID)** for structured summaries (executive summary, key takeaways, interactive action items checklist) or direct audio transcription
   - Automatic fallback to Groq Llama if only a Groq API key is configured
   - 5 summary styles: **Balanced**, **Brief**, **Detailed**, **Study / Lecture**, and **Meeting Notes**
   - Regenerate summaries in any style, edit titles/transcripts, copy or share as Markdown

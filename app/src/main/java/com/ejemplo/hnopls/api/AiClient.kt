@@ -317,8 +317,9 @@ object AiClient {
 
     fun testGeminiKey(apiKey: String, model: String, strings: AppStrings): String {
         val clean = apiKey.trim()
+        val cleanModel = model.trim().removePrefix("models/")
         if (clean.isBlank()) throw AiException(strings.errEnterGeminiKey)
-        val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model?key=$clean")
+        val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$cleanModel?key=$clean")
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 15_000
@@ -329,11 +330,50 @@ object AiClient {
         if (code !in 200..299) {
             throw AiException("Gemini ($code): ${extractErrorMessage(body)}")
         }
-        return strings.okGeminiConnected(model)
+        return strings.okGeminiConnected(cleanModel)
+    }
+
+    fun fetchGeminiModels(apiKey: String, strings: AppStrings): List<String> {
+        val clean = apiKey.trim()
+        if (clean.isBlank()) throw AiException(strings.errEnterGeminiKey)
+        val url = URL("https://generativelanguage.googleapis.com/v1beta/models?key=$clean")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15_000
+            readTimeout = 20_000
+        }
+        val code = conn.responseCode
+        val body = readResponseBody(conn)
+        if (code !in 200..299) {
+            throw AiException("Gemini ($code): ${extractErrorMessage(body)}")
+        }
+        val root = JSONObject(body)
+        val arr = root.optJSONArray("models") ?: return emptyList()
+        val found = mutableListOf<String>()
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            val name = item.optString("name", "").removePrefix("models/").trim()
+            if (!name.startsWith("gemini-")) continue
+            val methods = item.optJSONArray("supportedGenerationMethods")
+            var supportsGen = false
+            if (methods != null) {
+                for (j in 0 until methods.length()) {
+                    if (methods.optString(j) == "generateContent") {
+                        supportsGen = true
+                        break
+                    }
+                }
+            }
+            if (supportsGen && !name.contains("embedding") && !name.contains("tts")) {
+                found.add(name)
+            }
+        }
+        return found.distinct().reversed()
     }
 
     private fun callGeminiText(apiKey: String, model: String, payload: JSONObject): String {
-        val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey")
+        val cleanModel = model.trim().removePrefix("models/")
+        val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent?key=$apiKey")
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true

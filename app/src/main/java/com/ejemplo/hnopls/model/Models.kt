@@ -173,6 +173,17 @@ data class AiSummaryResult(
     val actionItems: List<String>
 )
 
+object GeminiModels {
+    val DEFAULT_LIST = listOf(
+        "gemini-4-neon",
+        "gemini-helium",
+        "gemini-4-carbon",
+        "gemini-3.8-flash",
+        "gemini-3.1-flash-lite"
+    )
+    const val DEFAULT = "gemini-4-neon"
+}
+
 data class AppSettings(
     val appLanguage: AppLanguage = AppLanguage.AUTO,
     val themeMode: ThemeMode = ThemeMode.LIGHT,
@@ -180,7 +191,7 @@ data class AppSettings(
     val groqApiKey: String = "",
     val geminiApiKey: String = "",
     val transcriptionEngine: TranscriptionEngine = TranscriptionEngine.GROQ_WHISPER,
-    val geminiModel: String = "gemini-2.5-flash",
+    val geminiModel: String = GeminiModels.DEFAULT,
     val summaryStyle: SummaryStyle = SummaryStyle.BALANCED,
     val languageCode: String = "auto",
     val autoProcessAfterRecord: Boolean = true

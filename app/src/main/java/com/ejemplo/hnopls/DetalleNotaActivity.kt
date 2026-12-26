@@ -73,6 +73,8 @@ class DetalleNotaActivity : Activity() {
     private lateinit var rootLayout: LinearLayout
     private lateinit var heroLayout: LinearLayout
     private lateinit var scrollBody: LinearLayout
+    private var topInsetPx: Int = 0
+    private var bottomInsetPx: Int = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -111,6 +113,9 @@ class DetalleNotaActivity : Activity() {
     }
 
     private fun buildShell() {
+        topInsetPx = ThemeTokens.fallbackStatusBarHeight(this)
+        bottomInsetPx = ThemeTokens.fallbackNavBarHeight(this)
+
         rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(theme.bgCanvas)
@@ -118,6 +123,16 @@ class DetalleNotaActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
+            setOnApplyWindowInsetsListener { _, insets ->
+                val (top, bottom) = ThemeTokens.extractSafeInsets(insets)
+                if (top != topInsetPx || bottom != bottomInsetPx) {
+                    topInsetPx = top
+                    bottomInsetPx = bottom
+                    heroLayout.setPadding(dp(16f), topInsetPx + dp(12f), dp(16f), dp(20f))
+                    scrollBody.setPadding(dp(16f), dp(16f), dp(16f), bottomInsetPx + dp(28f))
+                }
+                insets
+            }
         }
 
         heroLayout = LinearLayout(this).apply {
@@ -136,7 +151,7 @@ class DetalleNotaActivity : Activity() {
 
         scrollBody = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16f), dp(16f), dp(16f), dp(28f))
+            setPadding(dp(16f), dp(16f), dp(16f), bottomInsetPx + dp(28f))
         }
         scroll.addView(scrollBody)
 
@@ -144,6 +159,7 @@ class DetalleNotaActivity : Activity() {
         rootLayout.addView(scroll)
         setContentView(rootLayout)
         theme.applySystemBars(this)
+        rootLayout.requestApplyInsets()
     }
 
     private fun preparePlayer() {
@@ -180,7 +196,7 @@ class DetalleNotaActivity : Activity() {
     private fun renderHero(n: RecordingNote) {
         heroLayout.removeAllViews()
         heroLayout.background = theme.heroDrawable(this, 28f)
-        heroLayout.setPadding(dp(16f), dp(12f), dp(16f), dp(20f))
+        heroLayout.setPadding(dp(16f), topInsetPx + dp(12f), dp(16f), dp(20f))
         theme.applyCardElevation(heroLayout, 4f)
 
         val navRow = LinearLayout(this).apply {

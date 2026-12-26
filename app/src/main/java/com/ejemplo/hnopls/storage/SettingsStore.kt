@@ -3,6 +3,7 @@ package com.ejemplo.hnopls.storage
 import android.content.Context
 import com.ejemplo.hnopls.model.AppLanguage
 import com.ejemplo.hnopls.model.AppSettings
+import com.ejemplo.hnopls.model.GeminiModels
 import com.ejemplo.hnopls.model.SummaryStyle
 import com.ejemplo.hnopls.model.ThemeMode
 import com.ejemplo.hnopls.model.TranscriptionEngine
@@ -20,7 +21,7 @@ class SettingsStore(context: Context) {
         transcriptionEngine = TranscriptionEngine.fromId(
             prefs.getString(KEY_ENGINE, TranscriptionEngine.GROQ_WHISPER.id)
         ),
-        geminiModel = prefs.getString(KEY_GEMINI_MODEL, "gemini-2.5-flash") ?: "gemini-2.5-flash",
+        geminiModel = prefs.getString(KEY_GEMINI_MODEL, GeminiModels.DEFAULT) ?: GeminiModels.DEFAULT,
         summaryStyle = SummaryStyle.fromId(prefs.getString(KEY_STYLE, SummaryStyle.BALANCED.id)),
         languageCode = prefs.getString(KEY_LANG, "auto") ?: "auto",
         autoProcessAfterRecord = prefs.getBoolean(KEY_AUTO_PROCESS, true)

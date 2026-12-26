@@ -11,7 +11,7 @@ class AppStrings(val isRussian: Boolean) {
     val locale: Locale = if (isRussian) Locale.forLanguageTag("ru") else Locale.US
 
     // App & Tabs
-    val appTitle: String get() = if (isRussian) "Диктофон ИИ" else "Voice AI"
+    val appTitle: String get() = "Voice AI"
     val tabRecord: String get() = if (isRussian) "Запись" else "Record"
     val tabHistory: String get() = if (isRussian) "История" else "History"
     val tabSettings: String get() = if (isRussian) "Настройки" else "Settings"
@@ -59,7 +59,7 @@ class AppStrings(val isRussian: Boolean) {
     }
 
     // History tab
-    val searchHint: String get() = if (isRussian) "Поиск по заголовку, тексту, задачам…" else "Search titles, transcripts, tasks…"
+    val searchHint: String get() = if (isRussian) "Поиск заметок и задач…" else "Search notes & tasks…"
     val metricTotalNotes: String get() = if (isRussian) "Всего записей" else "Total notes"
     val metricTotalDuration: String get() = if (isRussian) "Общая длина" else "Total time"
     val emptyHistoryTitle: String get() = if (isRussian) "История пока пуста" else "No recordings yet"
@@ -101,6 +101,10 @@ class AppStrings(val isRussian: Boolean) {
         "Structured summaries, key takeaways, action items & direct audio transcription"
     }
     val labelGeminiModel: String get() = if (isRussian) "Модель Gemini" else "Gemini model"
+    val customModelHint: String get() = if (isRussian) "Или введите ID модели (напр. gemini-4-neon)" else "Or enter custom model ID (e.g. gemini-4-neon)"
+    val fetchModelsBtn: String get() = if (isRussian) "Обновить из API" else "Fetch from API"
+    val fetchingModels: String get() = if (isRussian) "Загрузка списка моделей…" else "Loading available models…"
+    fun fetchedModelsOk(count: Int): String = if (isRussian) "Загружено моделей из API: $count" else "Loaded $count models from API"
     val testGeminiBtn: String get() = if (isRussian) "Проверить ключ Gemini" else "Test Gemini Key"
     val testingGemini: String get() = if (isRussian) "Проверка подключения к Gemini…" else "Checking Gemini connection…"
 
