@@ -50,23 +50,54 @@ object AiClient {
         val engineUsed: String
         if (useGroq) {
             onStage(strings.stageGroqWhisper)
-            transcript = transcribeWithGroqWhisper(
-                audioFile = audioFile,
-                apiKey = settings.groqApiKey.trim(),
-                languageCode = settings.languageCode,
-                strings = strings
-            )
-            engineUsed = "Groq Whisper"
+            val groqResult = try {
+                transcribeWithGroqWhisper(
+                    audioFile = audioFile,
+                    apiKey = settings.groqApiKey.trim(),
+                    languageCode = settings.languageCode,
+                    strings = strings
+                ) to "Groq Whisper"
+            } catch (groqErr: Exception) {
+                if (hasGemini) {
+                    onStage(strings.stageGeminiAudio)
+                    transcribeWithGemini(
+                        audioFile = audioFile,
+                        apiKey = settings.geminiApiKey.trim(),
+                        model = settings.geminiModel,
+                        languageCode = settings.languageCode,
+                        strings = strings
+                    ) to "Gemini Audio"
+                } else {
+                    throw groqErr
+                }
+            }
+            transcript = groqResult.first
+            engineUsed = groqResult.second
         } else {
             onStage(strings.stageGeminiAudio)
-            transcript = transcribeWithGemini(
-                audioFile = audioFile,
-                apiKey = settings.geminiApiKey.trim(),
-                model = settings.geminiModel,
-                languageCode = settings.languageCode,
-                strings = strings
-            )
-            engineUsed = "Gemini Audio"
+            val geminiResult = try {
+                transcribeWithGemini(
+                    audioFile = audioFile,
+                    apiKey = settings.geminiApiKey.trim(),
+                    model = settings.geminiModel,
+                    languageCode = settings.languageCode,
+                    strings = strings
+                ) to "Gemini Audio"
+            } catch (geminiErr: Exception) {
+                if (hasGroq) {
+                    onStage(strings.stageGroqWhisper)
+                    transcribeWithGroqWhisper(
+                        audioFile = audioFile,
+                        apiKey = settings.groqApiKey.trim(),
+                        languageCode = settings.languageCode,
+                        strings = strings
+                    ) to "Groq Whisper"
+                } else {
+                    throw geminiErr
+                }
+            }
+            transcript = geminiResult.first
+            engineUsed = geminiResult.second
         }
 
         if (transcript.isBlank()) {
@@ -75,13 +106,27 @@ object AiClient {
 
         val summary = if (hasGemini) {
             onStage(strings.stageGeminiSummary)
-            summarizeWithGemini(
-                transcript = transcript,
-                apiKey = settings.geminiApiKey.trim(),
-                model = settings.geminiModel,
-                style = style,
-                strings = strings
-            )
+            try {
+                summarizeWithGemini(
+                    transcript = transcript,
+                    apiKey = settings.geminiApiKey.trim(),
+                    model = settings.geminiModel,
+                    style = style,
+                    strings = strings
+                )
+            } catch (geminiErr: Exception) {
+                if (hasGroq) {
+                    onStage(strings.stageGroqSummary)
+                    summarizeWithGroqLlm(
+                        transcript = transcript,
+                        apiKey = settings.groqApiKey.trim(),
+                        style = style,
+                        strings = strings
+                    )
+                } else {
+                    throw geminiErr
+                }
+            }
         } else {
             onStage(strings.stageGroqSummary)
             summarizeWithGroqLlm(
@@ -102,11 +147,22 @@ object AiClient {
         style: SummaryStyle,
         onStage: (String) -> Unit
     ): AiSummaryResult {
-        if (settings.geminiApiKey.isNotBlank()) {
+        val hasGemini = settings.geminiApiKey.isNotBlank()
+        val hasGroq = settings.groqApiKey.isNotBlank()
+        if (hasGemini) {
             onStage(strings.stageUpdatingGemini)
-            return summarizeWithGemini(transcript, settings.geminiApiKey.trim(), settings.geminiModel, style, strings)
+            return try {
+                summarizeWithGemini(transcript, settings.geminiApiKey.trim(), settings.geminiModel, style, strings)
+            } catch (geminiErr: Exception) {
+                if (hasGroq) {
+                    onStage(strings.stageUpdatingGroq)
+                    summarizeWithGroqLlm(transcript, settings.groqApiKey.trim(), style, strings)
+                } else {
+                    throw geminiErr
+                }
+            }
         }
-        if (settings.groqApiKey.isNotBlank()) {
+        if (hasGroq) {
             onStage(strings.stageUpdatingGroq)
             return summarizeWithGroqLlm(transcript, settings.groqApiKey.trim(), style, strings)
         }
@@ -218,7 +274,6 @@ object AiClient {
                     )
                 })
             ))
-            put("generationConfig", JSONObject().put("temperature", 0.1))
         }
 
         return callGeminiText(apiKey, model, payload).trim()
@@ -237,7 +292,6 @@ object AiClient {
                 JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))
             ))
             put("generationConfig", JSONObject().apply {
-                put("temperature", 0.25)
                 put("responseMimeType", "application/json")
             })
         }

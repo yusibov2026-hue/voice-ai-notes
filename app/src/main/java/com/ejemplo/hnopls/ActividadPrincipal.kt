@@ -91,6 +91,10 @@ class ActividadPrincipal : Activity() {
     private var pulseRingView: View? = null
     private var pulseAnim: AnimatorSet? = null
 
+    private var settingsGroqEdit: android.widget.EditText? = null
+    private var settingsGeminiEdit: android.widget.EditText? = null
+    private var settingsModelEdit: android.widget.EditText? = null
+
     private val idleBreathRunnable = object : Runnable {
         override fun run() {
             if (currentTab == Tab.RECORD && recorder.state == VoiceRecorder.State.IDLE) {
@@ -884,13 +888,9 @@ class ActividadPrincipal : Activity() {
                     isProcessingAi = false
                     processingStatusText = ""
                     if (!isFinishing) {
-                        Toast.makeText(
-                            this,
-                            e.message ?: snapStrings.toastAiErrorFallback,
-                            Toast.LENGTH_LONG
-                        ).show()
+                        val errMsg = e.message ?: snapStrings.toastAiErrorFallback
                         renderAll(animateContent = false)
-                        openNoteDetail(note.id)
+                        openNoteDetail(note.id, errMsg)
                     }
                 }
             }
@@ -1327,7 +1327,7 @@ class ActividadPrincipal : Activity() {
                             this@ActividadPrincipal,
                             ThemeTokens.withAlpha(p.startColor, if (theme.isDark) 0x35 else 0x1E),
                             13f
-                        ).apply { setStroke(dp(1.5f), p.startColor) }
+                        )
                     } else {
                         theme.surfaceBoxDrawable(this@ActividadPrincipal, 13f)
                     }
@@ -1388,6 +1388,7 @@ class ActividadPrincipal : Activity() {
             hideLabel = str.hide
         )
         groqCard.addView(groqInput.root)
+        settingsGroqEdit = groqInput.editText
         groqCard.addView(UiKit.vSpace(this, 10f))
 
         groqCard.addView(UiKit.createSecondaryButton(this, theme, str.testGroqBtn, R.drawable.ic_check, theme.accentPrimary, 42f) {
@@ -1438,6 +1439,7 @@ class ActividadPrincipal : Activity() {
             hideLabel = str.hide
         )
         geminiCard.addView(geminiInput.root)
+        settingsGeminiEdit = geminiInput.editText
         geminiCard.addView(UiKit.vSpace(this, 12f))
 
         val modelHeaderRow = LinearLayout(this).apply {
@@ -1459,6 +1461,7 @@ class ActividadPrincipal : Activity() {
             initialValue = settings.geminiModel,
             isSecret = false
         )
+        settingsModelEdit = customModelInput.editText
 
         modelHeaderRow.addView(TextView(this).apply {
             text = str.fetchModelsBtn
@@ -1478,11 +1481,17 @@ class ActividadPrincipal : Activity() {
                         val fetched = AiClient.fetchGeminiModels(key, snapStrings)
                         mainHandler.post {
                             if (fetched.isNotEmpty()) {
-                                availableGeminiModels = (GeminiModels.DEFAULT_LIST + fetched).distinct()
+                                availableGeminiModels = (fetched + GeminiModels.DEFAULT_LIST).distinct()
+                                val entered = customModelInput.editText.text.toString().trim()
+                                val chosenModel = when {
+                                    entered.isNotBlank() && fetched.contains(entered) -> entered
+                                    fetched.contains(GeminiModels.DEFAULT) -> GeminiModels.DEFAULT
+                                    else -> fetched.first()
+                                }
                                 settings = settings.copy(
                                     groqApiKey = groqInput.editText.text.toString().trim(),
                                     geminiApiKey = key,
-                                    geminiModel = customModelInput.editText.text.toString().trim().ifBlank { fetched.first() }
+                                    geminiModel = chosenModel
                                 )
                                 settingsStore.save(settings)
                                 Toast.makeText(this@ActividadPrincipal, snapStrings.fetchedModelsOk(fetched.size), Toast.LENGTH_SHORT).show()
@@ -1740,7 +1749,7 @@ class ActividadPrincipal : Activity() {
                 setImageDrawable(
                     ThemeTokens.tintedIcon(
                         this@ActividadPrincipal,
-                        R.drawable.ic_mic_filled,
+                        R.drawable.ic_waveform,
                         theme.white
                     )
                 )
@@ -1801,12 +1810,31 @@ class ActividadPrincipal : Activity() {
         }
     }
 
+    private fun persistSettingsDraftIfActive() {
+        if (currentTab != Tab.SETTINGS) return
+        val groqDraft = settingsGroqEdit?.text?.toString()?.trim() ?: return
+        val geminiDraft = settingsGeminiEdit?.text?.toString()?.trim() ?: return
+        val modelDraft = settingsModelEdit?.text?.toString()?.trim().orEmpty().ifBlank { settings.geminiModel }
+        if (groqDraft != settings.groqApiKey ||
+            geminiDraft != settings.geminiApiKey ||
+            modelDraft != settings.geminiModel
+        ) {
+            settings = settings.copy(
+                groqApiKey = groqDraft,
+                geminiApiKey = geminiDraft,
+                geminiModel = modelDraft
+            )
+            settingsStore.save(settings)
+        }
+    }
+
     private fun switchTab(tab: Tab) {
         if (currentTab == tab) return
         if (recorder.state != VoiceRecorder.State.IDLE && tab != Tab.RECORD) {
             Toast.makeText(this, str.toastFinishRecordFirst, Toast.LENGTH_SHORT).show()
             return
         }
+        persistSettingsDraftIfActive()
         currentTab = tab
         renderAll(animateContent = true)
     }
@@ -1875,9 +1903,12 @@ class ActividadPrincipal : Activity() {
         }
     }
 
-    private fun openNoteDetail(noteId: String) {
+    private fun openNoteDetail(noteId: String, errorMsg: String? = null) {
         val intent = Intent(this, DetalleNotaActivity::class.java).apply {
             putExtra(DetalleNotaActivity.EXTRA_NOTE_ID, noteId)
+            if (!errorMsg.isNullOrBlank()) {
+                putExtra(DetalleNotaActivity.EXTRA_ERROR_MSG, errorMsg)
+            }
         }
         startActivity(intent)
     }

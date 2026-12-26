@@ -99,6 +99,11 @@ class DetalleNotaActivity : Activity() {
         buildShell()
         preparePlayer()
         renderScreen(animateSection = false)
+
+        val initialError = intent.getStringExtra(EXTRA_ERROR_MSG)
+        if (!initialError.isNullOrBlank()) {
+            showErrorDialog(initialError)
+        }
     }
 
     override fun onPause() {
@@ -799,8 +804,8 @@ class DetalleNotaActivity : Activity() {
                     isProcessing = false
                     statusMessage = ""
                     if (!isFinishing) {
-                        Toast.makeText(this, e.message ?: "AI error", Toast.LENGTH_LONG).show()
                         renderScreen(animateSection = false)
+                        showErrorDialog(e.message ?: snapStrings.toastAiErrorFallback)
                     }
                 }
             }
@@ -854,8 +859,8 @@ class DetalleNotaActivity : Activity() {
                     isProcessing = false
                     statusMessage = ""
                     if (!isFinishing) {
-                        Toast.makeText(this, e.message ?: "Error", Toast.LENGTH_LONG).show()
                         renderBody(n, animateSection = false)
+                        showErrorDialog(e.message ?: snapStrings.toastAiErrorFallback)
                     }
                 }
             }
@@ -956,9 +961,18 @@ class DetalleNotaActivity : Activity() {
         Toast.makeText(this, toastMsg, Toast.LENGTH_SHORT).show()
     }
 
+    private fun showErrorDialog(message: String) {
+        AlertDialog.Builder(this)
+            .setTitle(str.dialogAiErrorTitle)
+            .setMessage(message)
+            .setPositiveButton("OK", null)
+            .show()
+    }
+
     private fun dp(v: Float): Int = UiKit.dp(this, v)
 
     companion object {
         const val EXTRA_NOTE_ID = "extra_note_id"
+        const val EXTRA_ERROR_MSG = "extra_error_msg"
     }
 }

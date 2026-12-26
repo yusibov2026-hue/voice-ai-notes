@@ -66,7 +66,6 @@ class ThemeTokens(
             shape = GradientDrawable.RECTANGLE
             setColor(floatingPillBg)
             cornerRadius = dpF(context, 999f)
-            setStroke(dp(context, 1.2f), floatingPillBorder)
         }
     }
 
@@ -89,10 +88,9 @@ class ThemeTokens(
             shape = GradientDrawable.RECTANGLE
             setColor(surfaceFill)
             cornerRadius = dpF(context, radiusDp)
-            setStroke(
-                dp(context, if (isError) 1.5f else 1f),
-                if (isError) error else border
-            )
+            if (isError) {
+                setStroke(dp(context, 1.5f), error)
+            }
         }
     }
 
@@ -116,9 +114,8 @@ class ThemeTokens(
 
     fun secondaryButtonDrawable(context: Context, radiusDp: Float = 14f): Drawable {
         val bg = GradientDrawable().apply {
-            setColor(cardBg)
+            setColor(surfaceFill)
             cornerRadius = dpF(context, radiusDp)
-            setStroke(dp(context, 1f), border)
         }
         return RippleDrawable(ColorStateList.valueOf(rippleLight), bg, null)
     }
@@ -126,12 +123,7 @@ class ThemeTokens(
     fun pillDrawable(context: Context, active: Boolean, radiusDp: Float = 14f): Drawable {
         val bg = GradientDrawable().apply {
             cornerRadius = dpF(context, radiusDp)
-            if (active) {
-                setColor(accentPrimary)
-            } else {
-                setColor(surfaceFill)
-                setStroke(dp(context, 1f), border)
-            }
+            setColor(if (active) accentPrimary else surfaceFill)
         }
         val ripple = if (active) 0x33FFFFFF else rippleLight
         return RippleDrawable(ColorStateList.valueOf(ripple), bg, null)

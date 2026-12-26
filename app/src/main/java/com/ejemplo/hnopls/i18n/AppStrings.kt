@@ -101,7 +101,7 @@ class AppStrings(val isRussian: Boolean) {
         "Structured summaries, key takeaways, action items & direct audio transcription"
     }
     val labelGeminiModel: String get() = if (isRussian) "Модель Gemini" else "Gemini model"
-    val customModelHint: String get() = if (isRussian) "Или введите ID модели (напр. gemini-4-neon)" else "Or enter custom model ID (e.g. gemini-4-neon)"
+    val customModelHint: String get() = if (isRussian) "Или введите ID модели (напр. gemini-helium)" else "Or enter custom model ID (e.g. gemini-helium)"
     val fetchModelsBtn: String get() = if (isRussian) "Обновить из API" else "Fetch from API"
     val fetchingModels: String get() = if (isRussian) "Загрузка списка моделей…" else "Loading available models…"
     fun fetchedModelsOk(count: Int): String = if (isRussian) "Загружено моделей из API: $count" else "Loaded $count models from API"
@@ -163,6 +163,7 @@ class AppStrings(val isRussian: Boolean) {
     val dialogCategoryTitle: String get() = if (isRussian) "Категория записи" else "Note category"
     val dialogEditTranscriptTitle: String get() = if (isRussian) "Редактировать расшифровку" else "Edit transcript"
     val dialogDeleteTitle: String get() = if (isRussian) "Удалить запись?" else "Delete recording?"
+    val dialogAiErrorTitle: String get() = if (isRussian) "Ошибка обработки ИИ" else "AI Processing Error"
     val dialogDeleteBody: String get() = if (isRussian) {
         "Аудиофайл, расшифровка и конспект будут удалены безвозвратно."
     } else {

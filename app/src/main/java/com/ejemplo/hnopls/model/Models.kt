@@ -175,13 +175,14 @@ data class AiSummaryResult(
 
 object GeminiModels {
     val DEFAULT_LIST = listOf(
-        "gemini-4-neon",
         "gemini-helium",
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemini-4-neon",
         "gemini-4-carbon",
-        "gemini-3.8-flash",
-        "gemini-3.1-flash-lite"
+        "gemini-3.8-flash"
     )
-    const val DEFAULT = "gemini-4-neon"
+    const val DEFAULT = "gemini-helium"
 }
 
 data class AppSettings(
