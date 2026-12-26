@@ -4,6 +4,10 @@ import android.Manifest
 import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -91,6 +95,11 @@ class ActividadPrincipal : Activity() {
     private var pulseRingView: View? = null
     private var pulseAnim: AnimatorSet? = null
 
+    // Active Settings draft inputs for auto-save on tab leave / pause
+    private var activeGroqKeyInput: android.widget.EditText? = null
+    private var activeGeminiKeyInput: android.widget.EditText? = null
+    private var activeCustomModelInput: android.widget.EditText? = null
+
     private val idleBreathRunnable = object : Runnable {
         override fun run() {
             if (currentTab == Tab.RECORD && recorder.state == VoiceRecorder.State.IDLE) {
@@ -130,6 +139,7 @@ class ActividadPrincipal : Activity() {
 
     override fun onPause() {
         super.onPause()
+        persistSettingsDraftIfActive()
         mainHandler.removeCallbacks(idleBreathRunnable)
         stopPulseAnimation()
     }
@@ -280,6 +290,7 @@ class ActividadPrincipal : Activity() {
                 sizeDp = 40f,
                 iconSizeDp = 20f
             ) {
+                persistSettingsDraftIfActive()
                 val nextMode = if (theme.isDark) ThemeMode.LIGHT else ThemeMode.DARK
                 settings = settings.copy(themeMode = nextMode)
                 settingsStore.save(settings)
@@ -309,6 +320,9 @@ class ActividadPrincipal : Activity() {
     private fun renderCurrentTab(animate: Boolean) {
         mainHandler.removeCallbacks(idleBreathRunnable)
         stopPulseAnimation()
+        activeGroqKeyInput = null
+        activeGeminiKeyInput = null
+        activeCustomModelInput = null
         contentContainer.removeAllViews()
 
         val pageView: View = when (currentTab) {
@@ -884,13 +898,10 @@ class ActividadPrincipal : Activity() {
                     isProcessingAi = false
                     processingStatusText = ""
                     if (!isFinishing) {
-                        Toast.makeText(
-                            this,
-                            e.message ?: snapStrings.toastAiErrorFallback,
-                            Toast.LENGTH_LONG
-                        ).show()
                         renderAll(animateContent = false)
-                        openNoteDetail(note.id)
+                        showErrorDialog(e.message ?: snapStrings.toastAiErrorFallback) {
+                            openNoteDetail(note.id)
+                        }
                     }
                 }
             }
@@ -1273,6 +1284,7 @@ class ActividadPrincipal : Activity() {
             if (idx > 0) appLangRow.addView(UiKit.hSpace(this, 8f))
             appLangRow.addView(
                 buildSingleLineSegmentTile(str.appLanguageLabel(lang), settings.appLanguage == lang) {
+                    persistSettingsDraftIfActive()
                     settings = settings.copy(appLanguage = lang)
                     settingsStore.save(settings)
                     renderAll(animateContent = false)
@@ -1295,6 +1307,7 @@ class ActividadPrincipal : Activity() {
             if (idx > 0) themeRow.addView(UiKit.hSpace(this, 8f))
             themeRow.addView(
                 buildSingleLineSegmentTile(str.themeModeLabel(mode), settings.themeMode == mode) {
+                    persistSettingsDraftIfActive()
                     settings = settings.copy(themeMode = mode)
                     settingsStore.save(settings)
                     renderAll(animateContent = false)
@@ -1304,7 +1317,7 @@ class ActividadPrincipal : Activity() {
         lookCard.addView(themeRow)
         lookCard.addView(UiKit.vSpace(this, 16f))
 
-        // Accent color swatches: spacious 2-column x 3-row grid (zero truncation!)
+        // Accent color swatches: spacious 2-column x 3-row grid (borderless, zero truncation!)
         lookCard.addView(TextView(this).apply {
             text = str.labelAccent
             setTextColor(theme.textSecondary)
@@ -1325,15 +1338,16 @@ class ActividadPrincipal : Activity() {
                     background = if (selected) {
                         theme.badgeDrawable(
                             this@ActividadPrincipal,
-                            ThemeTokens.withAlpha(p.startColor, if (theme.isDark) 0x35 else 0x1E),
+                            ThemeTokens.withAlpha(p.startColor, if (theme.isDark) 0x3A else 0x20),
                             13f
-                        ).apply { setStroke(dp(1.5f), p.startColor) }
+                        )
                     } else {
                         theme.surfaceBoxDrawable(this@ActividadPrincipal, 13f)
                     }
                     setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                     setOnClickListener {
+                        persistSettingsDraftIfActive()
                         settings = settings.copy(accentId = p.id)
                         settingsStore.save(settings)
                         renderAll(animateContent = false)
@@ -1387,6 +1401,7 @@ class ActividadPrincipal : Activity() {
             showLabel = str.show,
             hideLabel = str.hide
         )
+        activeGroqKeyInput = groqInput.editText
         groqCard.addView(groqInput.root)
         groqCard.addView(UiKit.vSpace(this, 10f))
 
@@ -1437,6 +1452,7 @@ class ActividadPrincipal : Activity() {
             showLabel = str.show,
             hideLabel = str.hide
         )
+        activeGeminiKeyInput = geminiInput.editText
         geminiCard.addView(geminiInput.root)
         geminiCard.addView(UiKit.vSpace(this, 12f))
 
@@ -1459,6 +1475,7 @@ class ActividadPrincipal : Activity() {
             initialValue = settings.geminiModel,
             isSecret = false
         )
+        activeCustomModelInput = customModelInput.editText
 
         modelHeaderRow.addView(TextView(this).apply {
             text = str.fetchModelsBtn
@@ -1467,6 +1484,7 @@ class ActividadPrincipal : Activity() {
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setPadding(dp(8f), dp(4f), 0, dp(4f))
             setOnClickListener {
+                persistSettingsDraftIfActive()
                 val key = geminiInput.editText.text.toString().trim()
                 val snapStrings = str
                 geminiInput.helperText.visibility = View.VISIBLE
@@ -1478,11 +1496,20 @@ class ActividadPrincipal : Activity() {
                         val fetched = AiClient.fetchGeminiModels(key, snapStrings)
                         mainHandler.post {
                             if (fetched.isNotEmpty()) {
-                                availableGeminiModels = (GeminiModels.DEFAULT_LIST + fetched).distinct()
+                                availableGeminiModels = (fetched + GeminiModels.DEFAULT_LIST).distinct()
+                                val currentEntered = customModelInput.editText.text.toString().trim()
+                                val resolvedModel = if (currentEntered in fetched) {
+                                    currentEntered
+                                } else {
+                                    fetched.firstOrNull { it == "gemini-helium" }
+                                        ?: fetched.firstOrNull { it.contains("flash-lite", ignoreCase = true) }
+                                        ?: fetched.firstOrNull { it.contains("flash", ignoreCase = true) }
+                                        ?: fetched.first()
+                                }
                                 settings = settings.copy(
                                     groqApiKey = groqInput.editText.text.toString().trim(),
                                     geminiApiKey = key,
-                                    geminiModel = customModelInput.editText.text.toString().trim().ifBlank { fetched.first() }
+                                    geminiModel = resolvedModel
                                 )
                                 settingsStore.save(settings)
                                 Toast.makeText(this@ActividadPrincipal, snapStrings.fetchedModelsOk(fetched.size), Toast.LENGTH_SHORT).show()
@@ -1728,7 +1755,7 @@ class ActividadPrincipal : Activity() {
 
         pill.addView(UiKit.hSpace(this, 18f))
 
-        // Center: Prominent Accent Circle with white Microphone icon
+        // Center: Prominent Accent Circle with white Waveform icon
         val micAccentBtn = FrameLayout(this).apply {
             background = theme.gradientCircleDrawable()
             isClickable = true
@@ -1740,7 +1767,7 @@ class ActividadPrincipal : Activity() {
                 setImageDrawable(
                     ThemeTokens.tintedIcon(
                         this@ActividadPrincipal,
-                        R.drawable.ic_mic_filled,
+                        R.drawable.ic_waveform,
                         theme.white
                     )
                 )
@@ -1801,11 +1828,50 @@ class ActividadPrincipal : Activity() {
         }
     }
 
+    private fun persistSettingsDraftIfActive() {
+        val groqEd = activeGroqKeyInput
+        val geminiEd = activeGeminiKeyInput
+        val modelEd = activeCustomModelInput
+        if (groqEd == null && geminiEd == null && modelEd == null) return
+
+        val nextGroq = groqEd?.text?.toString()?.trim() ?: settings.groqApiKey
+        val nextGemini = geminiEd?.text?.toString()?.trim() ?: settings.geminiApiKey
+        val rawModel = modelEd?.text?.toString()?.trim().orEmpty()
+        val nextModel = rawModel.ifBlank { settings.geminiModel }
+
+        if (nextGroq != settings.groqApiKey || nextGemini != settings.geminiApiKey || nextModel != settings.geminiModel) {
+            settings = settings.copy(
+                groqApiKey = nextGroq,
+                geminiApiKey = nextGemini,
+                geminiModel = nextModel
+            )
+            settingsStore.save(settings)
+        }
+    }
+
+    private fun showErrorDialog(message: String, onDismissAction: (() -> Unit)? = null) {
+        AlertDialog.Builder(this)
+            .setTitle(str.dialogErrorTitle)
+            .setMessage(message)
+            .setPositiveButton("OK") { _, _ -> onDismissAction?.invoke() }
+            .setNeutralButton(str.copyAction) { _, _ ->
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText(str.appTitle, message))
+                Toast.makeText(this, str.copiedErrorToast, Toast.LENGTH_SHORT).show()
+                onDismissAction?.invoke()
+            }
+            .setOnCancelListener { onDismissAction?.invoke() }
+            .show()
+    }
+
     private fun switchTab(tab: Tab) {
         if (currentTab == tab) return
         if (recorder.state != VoiceRecorder.State.IDLE && tab != Tab.RECORD) {
             Toast.makeText(this, str.toastFinishRecordFirst, Toast.LENGTH_SHORT).show()
             return
+        }
+        if (currentTab == Tab.SETTINGS) {
+            persistSettingsDraftIfActive()
         }
         currentTab = tab
         renderAll(animateContent = true)

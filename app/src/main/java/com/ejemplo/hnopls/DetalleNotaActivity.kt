@@ -799,8 +799,8 @@ class DetalleNotaActivity : Activity() {
                     isProcessing = false
                     statusMessage = ""
                     if (!isFinishing) {
-                        Toast.makeText(this, e.message ?: "AI error", Toast.LENGTH_LONG).show()
                         renderScreen(animateSection = false)
+                        showErrorDialog(e.message ?: "AI error")
                     }
                 }
             }
@@ -854,8 +854,8 @@ class DetalleNotaActivity : Activity() {
                     isProcessing = false
                     statusMessage = ""
                     if (!isFinishing) {
-                        Toast.makeText(this, e.message ?: "Error", Toast.LENGTH_LONG).show()
                         renderBody(n, animateSection = false)
+                        showErrorDialog(e.message ?: "AI error")
                     }
                 }
             }
@@ -948,6 +948,17 @@ class DetalleNotaActivity : Activity() {
             putExtra(Intent.EXTRA_TEXT, md)
         }
         startActivity(Intent.createChooser(shareIntent, str.shareChooserTitle))
+    }
+
+    private fun showErrorDialog(message: String) {
+        AlertDialog.Builder(this)
+            .setTitle(str.dialogErrorTitle)
+            .setMessage(message)
+            .setPositiveButton("OK", null)
+            .setNeutralButton(str.copyAction) { _, _ ->
+                copyToClipboard(message, str.copiedErrorToast)
+            }
+            .show()
     }
 
     private fun copyToClipboard(text: String, toastMsg: String) {
