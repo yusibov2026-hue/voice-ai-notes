@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="acento_inicio">#658425</color>
+    <color name="acento_fin">#465E16</color>
+    <color name="ambar">#F28C28</color>
+    <color name="fondo_claro">#FAFBF9</color>
+    <color name="tarjeta_claro">#FFFFFF</color>
+    <color name="superficie_claro">#F5F6F5</color>
+    <color name="borde_claro">#E6E8E6</color>
+    <color name="texto_primario">#1A1C19</color>
+    <color name="texto_secundario">#6E726B</color>
+    <color name="error_suave">#D9534F</color>
+    <color name="blanco">#FFFFFF</color>
+</resources>

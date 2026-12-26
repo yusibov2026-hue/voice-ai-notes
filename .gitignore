@@ -1,0 +1,15 @@
+# Build outputs
+build/
+app/build/
+.gradle/
+local.properties
+*.iml
+.idea/
+.kotlin/
+captures/
+*.apk
+*.aab
+
+# Local workspace & tool files
+.agent/
+MEMORIA.md
